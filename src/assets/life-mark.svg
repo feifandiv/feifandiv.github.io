@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="FEIFAN LIFE">
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="#B2472C"/>
+  <text x="30" y="43" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="600" font-size="27" letter-spacing="-1" fill="#FBF6F1">life</text>
+  <path d="M47 11 C53 14 55 19 52 25 C46 23 44 17 47 11 Z" fill="#FBF6F1" opacity=".92"/>
+</svg>
