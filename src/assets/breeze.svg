@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="640" viewBox="0 0 650 640" fill="none">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#cc7043" stop-opacity="0"/>
+      <stop offset=".34" stop-color="#ca6f3c" stop-opacity=".26"/>
+      <stop offset=".63" stop-color="#bb5d35" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#de9351" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="wash">
+      <stop stop-color="#eb9f65" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#ed9848" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="353" cy="318" rx="268" ry="156" transform="rotate(-42 353 318)" fill="url(#wash)"/>
+  <g stroke="url(#ink)" stroke-width=".9">
+    <path d="M8 511C333 541 235 94 647 142"/>
+    <path d="M8 507C331 526 244 89 647 151"/>
+    <path d="M8 502C329 511 253 84 647 162"/>
+    <path d="M8 496C327 495 262 79 647 175"/>
+    <path d="M8 489C325 478 271 74 647 190"/>
+    <path d="M8 481C323 460 280 69 647 207"/>
+    <path d="M8 472C321 441 289 64 647 226"/>
+    <path d="M8 462C319 421 298 59 647 247"/>
+    <path d="M8 451C317 400 307 54 647 270"/>
+    <path d="M8 439C315 378 316 49 647 295"/>
+    <path d="M8 426C313 355 325 44 647 322"/>
+    <path d="M8 412C311 331 334 39 647 351"/>
+  </g>
+</svg>

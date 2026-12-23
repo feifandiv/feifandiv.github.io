@@ -17,10 +17,11 @@ npm run preview
 
 | 文件 | 用途 |
 | --- | --- |
-| `content/site.json` | 品牌、公开网址、GitHub 账号、个人介绍和业务服务。邮箱留空就隐藏所有邮件入口 |
-| `content/software.json` | 软件介绍、截图、版本、使用说明和下载链接。版本按由新到旧排列，下载地址和源码地址确认公开后单独填写 |
-| `content/plugins.json` | 每项对应一个 GitHub 仓库，en 必须与仓库名一致 |
-| `content/posts.json` | 文章按展示顺序排列。id 对应页面地址，body 各段可使用 p、h2 和 quote，related 填软件或插件编号 |
+| `content/site.json` | 品牌、公开网址、GitHub 账号、个人介绍、插件自述和联系方式。email、wechat 分别控制邮箱和微信，留空则隐藏对应项 |
+| `content/software.json` | 软件介绍、截图、版本、使用说明和下载链接。版本按由新到旧排列，下载地址和源码地址确认公开后单独填写。pending 为 true 且未提供下载地址时显示待上线 |
+| `content/plugins.json` | 每项对应一个 GitHub 仓库，en 必须与仓库名一致。why 和 desc 分别说明为什么做、它是什么 |
+| `content/services.json` | 业务卡片、详情抽屉和独立页共用一份资料，按服务对象、过程和预期结果填写 |
+| `content/posts.json` | 文章按展示顺序排列。id 对应页面地址，body 各段可使用 p、h2 和 quote，related 填软件或插件编号。category 使用 AI、IP 或思考。wechatUrl 仅接受 https://mp.weixin.qq.com/ 下的原文链接，空值不展示 |
 | `src/assets/` | 只放可公开的图片。软件截图文件名使用 shot-软件编号-截图编号.jpg |
 | `build.js` | 页面模板、导航、站点地图和文件清单 |
 | `src/site.css`、`src/site.js` | 配色、排版、抽屉、主题、筛选和大图交互 |

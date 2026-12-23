@@ -42,3 +42,33 @@ for (const page of pages) {
 for (const file of seen) for (const child of graph.get(file)) seen.add(child)
 assert.deepEqual([...seen].sort(), pages.filter((file) => file !== '404.html').sort())
 console.log('Verified', titles.size, 'unique pages and', links, 'internal references')
+
+const content = (name) => JSON.parse(readFileSync('content/' + name + '.json', 'utf8'))
+const site = content('site')
+for (const file of pages) {
+  const html = read(file)
+  const footer = html.match(/<footer>(.*?)<\/footer>/s)[1]
+  for (const dest of ['products', 'business', 'about', 'blog'])
+    assert(footer.includes('href="' + dest + '.html"'))
+  assert(!html.includes('dsh-queue-status') && !html.includes('队列状态'))
+  for (const value of [site.email, site.wechat].filter(Boolean)) {
+    assert.equal(html.includes('data-copy="' + value + '"'), ['about.html', 'business.html'].includes(file))
+  }
+}
+for (const post of content('posts')) {
+  const html = read(post.id + '.html')
+  assert.equal(html.includes('公众号原文'), Boolean(post.wechatUrl))
+  assert(html.includes('datetime="' + post.date + '"'))
+}
+for (const plugin of content('plugins')) {
+  const page = read(plugin.en + '.html')
+  const story = page.match(/<div class="story">(.*?)<\/div>/s)[1]
+  assert.equal((story.match(/<p>/g) || []).length, 2)
+  assert(!page.includes('<ul>'))
+}
+for (const sheet of readdirSync('docs/assets').filter((f) => f.endsWith('.css'))) {
+  for (const [, asset] of read('assets/' + sheet).matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) {
+    assert(statSync(join('docs/assets', asset)).isFile(), asset)
+  }
+}
+console.log('Footer, contact actions, article links, plugin text and CSS assets verified')

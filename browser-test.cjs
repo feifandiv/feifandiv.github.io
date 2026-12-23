@@ -1,6 +1,6 @@
 const { chromium } = require('playwright')
 const { readdirSync, mkdirSync } = require('fs')
-mkdirSync('qa', { recursive: true })
+mkdirSync('qa/v2', { recursive: true })
 const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const base = 'http://127.0.0.1:5173/'
@@ -12,7 +12,7 @@ const files = readdirSync('docs').filter((f) => f.endsWith('.html'))
   const errors = []
   try {
     for (const [width, height, touch] of [
-      [1440, 920, false],
+      [1440, 900, false],
       [390, 844, true],
       [320, 680, true],
       [768, 980, true],
@@ -51,6 +51,36 @@ const files = readdirSync('docs').filter((f) => f.endsWith('.html'))
       }
       const hit = async (q) => (touch ? page.tap(q) : page.click(q))
       await page.goto(base)
+      const hero = page.locator('.hero')
+      assert.equal(await hero.textContent(), 'AI 时代，让自己更值钱。')
+      const anim = () =>
+        page.locator('.breeze').evaluate((el) => getComputedStyle(el, '::before').transform)
+      const before = await anim()
+      await page.waitForTimeout(200)
+      assert.notEqual(await anim(), before)
+      if (!touch) {
+        await page.mouse.move(1070, 290)
+        await page.waitForFunction(() =>
+          document.querySelector('.breeze').style.transform.startsWith('translate3d'),
+        )
+      }
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      assert.equal(await anim(), 'none')
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      for (const card of await page.locator('.work').all()) {
+        await card.scrollIntoViewIfNeeded()
+        assert(
+          await card.locator('.repo').evaluate((el) => {
+            const r = el.getBoundingClientRect()
+            return document.elementFromPoint(r.right - 10, r.top + r.height / 2).closest('a') === el
+          }),
+        )
+        if (touch) await card.tap()
+        else await card.click()
+        assert(await page.isVisible('#drawer[open]'))
+        await hit('#drawer .close')
+      }
+      await page.evaluate(() => scrollTo(0, 0))
       await hit('summary')
       await page.locator('details[open] a[href="acut.html"]').waitFor()
       await hit('details[open] a[href="acut.html"]')
@@ -66,9 +96,17 @@ const files = readdirSync('docs').filter((f) => f.endsWith('.html'))
         await page.waitForSelector('#drawer[open]')
         assert.equal(await page.getAttribute('.openpage', 'href'), id + '.html')
         assert(await page.evaluate(() => document.querySelector('#drawer').scrollWidth <= innerWidth))
+        if (id.startsWith('dsh-')) {
+          assert.equal(await page.locator('#drawer .story p').count(), 2)
+          assert.equal(await page.locator('#drawer li').count(), 0)
+          assert.equal(
+            await page.getAttribute('#drawer .btn.primary', 'href'),
+            'https://github.com/' + content('site').github + '/' + id,
+          )
+        }
         if (['nexus', 'acut'].includes(id)) {
           await page.waitForTimeout(270)
-          await page.screenshot({ path: 'qa/dialog' + width + id + '.png' })
+          await page.screenshot({ path: 'qa/v2/dialog' + width + id + '.png' })
           await hit('#drawer [data-zoom]')
           await page.locator('#lightbox img').evaluate((img) => img.decode())
           await hit('#lightbox .close')
@@ -103,10 +141,23 @@ const files = readdirSync('docs').filter((f) => f.endsWith('.html'))
           ),
       )
       await page.evaluate(() => scrollTo(0, 0))
-      await page.screenshot({ path: 'qa/products' + width + '.png', fullPage: true })
+      await page.screenshot({ path: 'qa/v2/products' + width + '.png', fullPage: true })
       await page.goto(pathToFileURL(process.cwd() + '/docs/blog.html').href)
-      await hit('[data-filter="方法"]')
-      assert.equal(await page.locator('.archive a:visible').count(), 1)
+      assert.deepEqual(await page.locator('.filters button').allTextContents(), [
+        '全部',
+        'AI',
+        'IP',
+        '思考',
+      ])
+      await hit('[data-filter="思考"]')
+      assert.equal(await page.locator('.archive a:visible').count(), 2)
+      await hit('[data-filter="IP"]')
+      assert.equal(await page.locator('.archive a:visible').count(), 0)
+      assert(await page.isVisible('#empty'))
+      await page.reload()
+      assert(await page.isVisible('#empty'))
+      await hit('[data-filter="全部"]')
+      assert(!(await page.isVisible('#empty')))
       await page.waitForLoadState('networkidle')
       await page.goto(pathToFileURL(process.cwd() + '/docs/index.html').href)
       await page.focus('a[data-detail="nexus"]')
@@ -126,23 +177,66 @@ const files = readdirSync('docs').filter((f) => f.endsWith('.html'))
       await page.goBack()
       await page.waitForURL('**/index.html')
       await page.waitForLoadState('networkidle')
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
       for (const link of ['about', 'business']) {
         await page.goto(base + link + '.html')
         assert.equal(await page.locator('.contact a[href^="https://github.com/"]').count(), 1)
-        assert.equal(await page.locator('a[href^="mailto:"]').count(), content('site').email ? 1 : 0)
+        const site = content('site')
+        assert.equal(await page.locator('a[href^="mailto:"]').count(), site.email ? 1 : 0)
+        for (const value of [site.email, site.wechat].filter(Boolean)) {
+          await hit('[data-copy="' + value + '"]')
+          await page.getByRole('status').filter({ hasText: '已复制' }).waitFor()
+          assert(
+            await page.evaluate(
+              async (expected) => (await navigator.clipboard.readText()) === expected,
+              value,
+            ),
+          )
+        }
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText: () => Promise.reject(new Error('denied')) },
+          })
+        })
+        await hit('[data-copy]')
+        await page.getByRole('status').filter({ hasText: '复制失败' }).waitFor()
+        if (link === 'business') {
+          for (const service of content('services')) {
+            await hit('a[data-detail="' + service.id + '"]')
+            await page.waitForSelector('#drawer[open]')
+            assert.equal(await page.textContent('#drawer .title'), service.name)
+            assert.deepEqual(await page.locator('#drawer h2:not(.title)').allTextContents(), [
+              '适合谁',
+              '怎么做',
+              '预期结果',
+            ])
+            assert.equal(await page.getAttribute('#drawer .openpage', 'href'), service.id + '.html')
+            await hit('#drawer .close')
+          }
+          await hit('.service')
+          await hit('#drawer .related')
+          await page.waitForURL('**/business.html#contact')
+          assert(!(await page.isVisible('#drawer')))
+          assert(
+            await page.locator('#contact').evaluate((el) => el.getBoundingClientRect().top < innerHeight),
+          )
+        }
       }
       await page.close()
       console.log(width, 'interactive OK')
     }
     const plain = await browser.newPage({ javaScriptEnabled: false })
     await plain.goto(base)
-    await plain.click('a.work')
+    await plain.click('.work h3 a')
     await plain.waitForURL('**/nexus.html')
     await plain.click('summary')
     await plain.click('details a[href="products.html"]')
     await plain.waitForURL('**/products.html')
     await plain.click('.plug h3 a')
     await plain.waitForURL('**/dsh-unread-badge.html')
+    await plain.goto(base + 'business.html')
+    await plain.click('a.service')
+    await plain.waitForURL('**/service-founder.html')
     assert.deepEqual(errors, [])
     console.log('JS disabled fallback and console OK')
   } finally {

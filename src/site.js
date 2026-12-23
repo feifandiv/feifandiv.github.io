@@ -98,6 +98,32 @@ document.addEventListener('click', (e) => {
   }
 })
 
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#drawer a[href="business.html#contact"]')) drawer.close()
+})
+const breeze = $('.breeze')
+if (breeze) {
+  const hero = breeze.parentElement
+  const motion = matchMedia('(prefers-reduced-motion: no-preference) and (hover:hover)')
+  let frame = 0
+  function shift(x, y) {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      breeze.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
+    })
+  }
+  hero.addEventListener('pointermove', (e) => {
+    if (!motion.matches || e.pointerType !== 'mouse') return
+    const box = hero.getBoundingClientRect()
+    shift(68 * ((e.clientX - box.left) / box.width - 0.5), 48 * ((e.clientY - box.top) / box.height - 0.5))
+  })
+  hero.addEventListener('pointerleave', () => shift(0, 0))
+  motion.addEventListener('change', () => shift(0, 0))
+  if ('IntersectionObserver' in window)
+    new IntersectionObserver(([entry]) => {
+      breeze.classList.toggle('still', !entry.isIntersecting)
+    }).observe(hero)
+}
 const filters = $('.filters')
 if (filters) {
   filters.hidden = false
@@ -110,6 +136,9 @@ if (filters) {
     document.querySelectorAll('.archive > a').forEach((a) => {
       a.hidden = selected !== buttons[0] && a.dataset.category !== selected.dataset.filter
     })
+    const empty = $('#empty')
+    empty.hidden = Boolean($('.archive > a:not([hidden])'))
+    empty.textContent = empty.hidden ? '' : selected.dataset.filter + ' 分类暂时没有文章。'
   }
   filters.onclick = (e) => {
     const b = e.target.closest('button')
@@ -123,20 +152,37 @@ if (filters) {
   window.addEventListener('popstate', filterPosts)
   filterPosts()
 }
-const copy = $('[data-copy]')
-if (copy && navigator.clipboard) {
-  copy.hidden = false
-  let timer
-  copy.onclick = async () => {
+let noticeTimer
+function notice(message) {
+  $('#notice').textContent = message
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => {
+    $('#notice').textContent = ''
+  }, 3000)
+}
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.hidden = false
+  button.onclick = async () => {
+    const value = button.dataset.copy
     try {
-      await navigator.clipboard.writeText(copy.dataset.copy)
-      $('#notice').textContent = '邮箱已复制'
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value)
+      else {
+        const temp = document.createElement('textarea')
+        temp.value = value
+        temp.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none'
+        temp.readOnly = true
+        document.body.append(temp)
+        try {
+          temp.select()
+          if (!document.execCommand('copy')) throw Error('Copy unavailable')
+        } finally {
+          temp.remove()
+          button.focus({ preventScroll: true })
+        }
+      }
+      notice(button.title.slice(2) + '已复制')
     } catch {
-      $('#notice').textContent = '复制未成功，请长按或选中邮箱手动复制'
+      notice('复制失败，请选中后手动复制')
     }
-    clearTimeout(timer)
-    timer = setTimeout(() => {
-      $('#notice').textContent = ''
-    }, 3500)
   }
 }

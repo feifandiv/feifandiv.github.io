@@ -6,8 +6,18 @@ const read = (file) => readFileSync(file, 'utf8')
 const data = (file) => JSON.parse(read('content/' + file + '.json'))
 const site = data('site'),
   software = data('software'),
+  services = data('services'),
   plugins = data('plugins'),
   posts = data('posts')
+const categories = ['AI', 'IP', '思考']
+for (const post of posts) {
+  if (!categories.includes(post.category)) throw Error('Invalid category: ' + post.id)
+  if (post.wechatUrl) {
+    const address = new URL(post.wechatUrl)
+    if (address.origin !== 'https://mp.weixin.qq.com' || address.pathname === '/')
+      throw Error('Invalid WeChat article URL')
+  }
+}
 const github = 'https://github.com/' + site.github
 const icon = read('src/github.svg')
 const esc = (s) =>
@@ -23,9 +33,10 @@ const all = [
 const find = (id) => all.find((item) => item.id === id)
 const postLink = (p) => relative(p.id)
 const sections = new Set()
-const assets = ['life-mark.svg', 'nexus-icon.png', 'share.png']
+const assets = ['life-mark.svg', 'nexus-icon.png', 'share.png', 'breeze.svg']
 for (const s of software) for (const [shot] of s.shots) assets.push('shot-' + s.id + '-' + shot + '.jpg')
-for (const item of [...all, ...posts]) if (!/^[a-z0-9-]+$/.test(item.id)) throw Error('Invalid id')
+for (const item of [...all, ...posts, ...services])
+  if (!/^[a-z0-9-]+$/.test(item.id)) throw Error('Invalid id')
 for (const s of software)
   for (const link of [s.source, s.download])
     if (link && new URL(link).protocol !== 'https:') throw Error('Invalid link')
@@ -106,7 +117,7 @@ ${base}
 <div class="stage">
 ${nav(active)}
 <main id="content">${body}</main>
-<footer><span>© 2026 ${site.name}</span><a href="about.html">关于非凡</a><a href="blog.html">博客</a>${external(github, 'GitHub')}</footer>
+<footer><span>© 2026 ${site.name}</span><a href="products.html">产品中心</a><a href="about.html">关于非凡</a><a href="blog.html">博客</a><a href="business.html">业务合作</a>${external(github, 'GitHub')}</footer>
 </div>
 <dialog id="drawer" aria-label="产品详情"><div class="panel"><button class="close" aria-label="关闭详情">×</button><div id="detail"></div></div></dialog>
 <dialog id="lightbox" aria-label="查看大图"><button class="close" aria-label="关闭大图">×</button><figure><figcaption></figcaption></figure></dialog>
@@ -115,18 +126,28 @@ ${nav(active)}
 </html>\n`,
   )
 }
+const copyIcon =
+  '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>'
 function contact() {
-  return `<aside class="contact"><h2>联系我</h2>
- ${site.email ? `<a href="mailto:${site.email}">${site.email}<span>写邮件 ↗</span></a><button hidden data-copy="${site.email}">复制邮箱</button>` : ''}
+  const row = (label, value, content) =>
+    value
+      ? `<div class="channel"><span>${label}</span>${content}<button hidden type="button" data-copy="${esc(value)}" title="复制${label}" aria-label="复制${label}">${copyIcon}</button></div>`
+      : ''
+  return `<aside class="contact" id="contact"><h2>联系我</h2>
+ ${row('邮箱', site.email, `<a href="mailto:${site.email}">${site.email}</a>`)}
+ ${row('微信', site.wechat, `<b>${esc(site.wechat || '')}</b>`)}
  ${external(github, 'GitHub · ' + site.github)}</aside>`
 }
+const nexusIcon = '<img src="assets/nexus-icon.png" width="48" height="48" alt="">'
 function work(s) {
-  return `<a class="work" data-detail="${s.id}" href="${relative(s.id)}">
- <div class="top">${s.id === 'nexus' ? '<img src="assets/nexus-icon.png" width="48" height="48" alt="">' : '<span class="mono" aria-hidden="true">A</span>'}
- <div><h3>${s.name}</h3><p>${s.tagline}</p></div></div>
+  const label = s.source ? '在 GitHub 上查看 ' + s.name : s.name + ' 仓库尚未公开，前往作者的 GitHub 主页'
+  return `<article class="work">
+ <div class="top">${s.id === 'nexus' ? nexusIcon : '<span class="mono" aria-hidden="true">A</span>'}
+ <div><h3><a data-detail="${s.id}" href="${relative(s.id)}">${s.name}</a></h3><p>${s.tagline}</p></div></div>
  <p class="desc"><strong>${s.hook}</strong>${s.summary}</p>
  <div class="chips">${s.tags.map((tag) => `<span>${tag}</span>`).join('')}</div>
- <div class="foot">${s.download ? '已发布' : '开发中'}<span>查看详情 →</span></div></a>`
+ <div class="foot">${s.download ? '已发布' : s.pending ? '<span class="status pending">待上线</span>' : '开发中'}
+ <a class="repo" href="${esc(s.source || github)}" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}">${s.source ? '' : '仓库未公开 · 作者主页'}${icon}</a></div></article>`
 }
 const works = `<div class="works">${software.map(work).join('')}</div>`
 function plugin(p) {
@@ -145,37 +166,64 @@ function gallery(s) {
     })
     .join('')}</div>`
 }
+function narrative(rows) {
+  return `<div class="narrative">${rows.map(([label, text]) => `<div><h3>${esc(label)}</h3><p>${esc(text)}</p></div>`).join('')}</div>`
+}
 function details(item, full = false) {
   const s = item,
     title = full ? 'h1' : 'h2'
   const related = posts.find((p) => p.id === s.post || p.related === s.id)
   const label = s.repo
     ? 'DEEPSEEK HARNESS · 插件'
-    : '软件 · macOS · ' + (s.download ? '正式版' : '本机开发版') + ' ' + s.updates[0][0]
+    : '软件 · macOS · ' + (s.download ? '正式版 ' : s.pending ? '' : '本机开发版 ') + s.updates[0][0]
   const section = s.repo
     ? `
- <p class="slug">${s.en}</p><p class="lead">${s.desc}</p>
- <div class="actions">${external(s.repo, 'GitHub 项目与源码', 'btn primary')}${external(s.repo + '/issues', '反馈问题', 'btn')}</div>
- <h2>主要功能</h2>${list(s.points)}`
+ <span class="slug">${s.en}</span><div class="story"><p>${esc(s.why)}</p><p>${esc(s.desc)}</p></div>
+ <div class="actions">${external(s.repo, 'GitHub 项目与源码', 'btn primary')}${external(s.repo + '/issues', '反馈问题', 'btn')}</div>`
     : `
+ ${s.id === 'nexus' ? `<div class="positioning">${s.tagline}</div>` : ''}
  <p class="lead">${s.description}</p>
- <div class="actions">${s.download ? external(s.download, '下载 Mac 版', 'btn primary') : '<span class="status">尚未开放下载</span>'}
- ${s.source ? external(s.source, 'GitHub 源码', 'btn') : ''}${site.email ? `<a class="btn" href="mailto:${site.email}?subject=${encodeURIComponent(s.name + ' 试用咨询')}">咨询试用 ↗</a>` : ''}</div>
+ <div class="actions">${s.download ? external(s.download, '下载 Mac 版', 'btn primary') : s.pending ? '<span class="status pending">待上线</span>' : '<span class="status">尚未开放下载</span>'}
+ ${s.source ? external(s.source, 'GitHub 源码', 'btn') : ''}</div>
  <h2>它能做什么</h2>
- ${list(s.features.map(([name, text]) => `<strong>${name}</strong>　${text}`))}
+ ${s.usage ? narrative(s.features) : list(s.features.map(([name, text]) => `<strong>${name}</strong>　${text}`))}
  ${gallery(s)}
  ${updates(s)}
- <h2>使用说明</h2><p>${s.requirements}</p><p>${s.privacy}</p>`
-  return `<article class="product"><p class="eyebrow">${label}</p><${title} class="title">${s.name}</${title}>
+ <h2>使用说明</h2>${s.usage ? narrative(s.usage) + `<p class="billing">${s.billing}</p><p>${s.requirements}</p>` : `<p>${s.requirements}</p><p>${s.privacy}</p>`}`
+  return `<article class="product"><p class="eyebrow">${label}</p><${title} class="title">${s.id === 'nexus' ? nexusIcon : ''}${s.name}</${title}>
  ${section}
  ${related ? `<a class="related" href="${postLink(related)}">相关阅读 · ${related.title} →</a>` : ''}
  </article>`
 }
-function templates(items) {
+const art = [
+  '<circle cx="42" cy="28" r="12"/><path d="M19 65a23 23 0 0 1 46 0M64 12q16 12 0 24M73 5q24 19 0 38"/><path d="M7 71h70"/>',
+  '<path d="M7 48l37 19 37-19M7 36l37 19 37-19M7 24 44 5l37 19-37 19Z"/><path d="m28 24 16-8 16 8-16 8Z"/>',
+  '<path d="M15 55C5 46 4 27 16 16S54 3 67 15s14 32-2 43c-10 7-21 8-33 5L14 72Z"/><path d="M24 34h2m7-9v18m9-25v32m9-23v14m9-7h2"/>',
+  '<circle cx="44" cy="39" r="32"/><path d="M44 2v10m0 54v10M7 39h10m54 0h10M29 54l10-20 20-10-10 20Z"/><circle cx="44" cy="39" r="2"/>',
+]
+function serviceCard(s, i) {
+  return `<a class="service" data-detail="${s.id}" href="${relative(s.id)}">
+  <div class="servicehead"><span class="idx">0${i + 1}</span><svg aria-hidden="true" viewBox="0 0 88 78">${art[i] || ''}</svg></div><h2>${s.name}</h2>
+  <p>${s.summary}</p><span class="read">了解详情 <span>→</span></span></a>`
+}
+function serviceDetails(s, full = false) {
+  const title = full ? 'h1' : 'h2'
+  return `<article class="product service-detail"><p class="eyebrow">BUSINESS · 业务合作</p>
+    <${title} class="title">${s.name}</${title}>
+    ${[
+      ['适合谁', s.audience],
+      ['怎么做', s.process],
+      ['预期结果', s.outcome],
+    ]
+      .map(([heading, value]) => `<h2>${heading}</h2><p>${esc(value)}</p>`)
+      .join('')}
+    <a class="related" href="business.html#contact">联系我 →</a></article>`
+}
+function templates(items, render = details) {
   return items
     .map(
       (s) =>
-        `<template id="info-${s.id}"><a class="openpage" href="${relative(s.id)}">打开独立页面 ↗</a>${details(s)}</template>`,
+        `<template id="info-${s.id}"><a class="openpage" href="${relative(s.id)}">打开独立页面 ↗</a>${render(s)}</template>`,
     )
     .join('')
 }
@@ -189,7 +237,7 @@ page(
   'AI 时代，让自己更值钱',
   '非凡的个人主页。中枢 NEXUS、Acut 和 DeepSeek Harness 插件，关于 AI 创业的文章与业务合作。',
   `
-<header class="hero"><h1>AI 时代，<br>让自己<em>更值钱</em>。</h1></header>
+<header class="hero"><div class="breeze" aria-hidden="true"></div><h1>AI 时代，<br>让自己<em>更值钱</em>。</h1></header>
 <section class="block">${blockHead(1, '产品中心', 'products.html', '全部产品')}${works}
 <a class="strip" href="products.html#plugins"><span class="pmark">P</span><span>DeepSeek Harness 插件<small>共 ${plugins.length} 个扩展插件</small></span><span>→</span></a>
 </section>
@@ -197,7 +245,7 @@ page(
     .slice(0, 3)
     .map((p) => postRow(p))
     .join('')}</section>
-<section class="block">${blockHead(3, '业务合作', 'business.html', '了解合作')}<a class="slogan" href="business.html">做内容，做工具，也做那些让两者都更省事的流程。</a></section>
+<section class="block">${blockHead(3, '业务合作', 'business.html', '了解合作')}<a class="slogan" href="business.html">让专业，成为一门可持续的生意。</a></section>
 ${templates(software)}`,
 )
 page(
@@ -207,7 +255,7 @@ page(
   `
 ${pageHead('PRODUCTS · 产品中心', '软件与<br>DeepSeek Harness <span class="keep">扩展插件</span>', '为自己的工作而做，也为同样在路上的人。')}
 <section class="group">${blockHead(1, '软件')}${works}</section>
-<section class="group" id="plugins">${blockHead(2, '插件', github + '?tab=repositories&amp;q=dsh-', 'GitHub')}<div class="pluglist">${all
+<section class="group" id="plugins">${blockHead(2, '插件', github + '?tab=repositories&amp;q=dsh-', 'GitHub')}<div class="plugin-intro">${site.pluginIntro.map((t) => `<p>${esc(t)}</p>`).join('')}</div><div class="pluglist">${all
     .filter((p) => p.repo)
     .map(plugin)
     .join('')}</div></section>
@@ -236,18 +284,27 @@ page(
   '创始人 IP 孵化陪跑、企业知识库搭建、个人 IP 陪跑与 OPC 个人创业指南。',
   `
 ${pageHead('BUSINESS · 业务合作', '让专业，成为<br>一门可持续的生意。', '面向创始人、一人公司与成长型团队，提供个人 IP、企业知识库与 AI 工作流服务。')}
-<div class="services">${site.services.map(([name, desc], i) => `<section><span class="idx">0${i + 1}</span><h2>${name}</h2><p>${desc}</p></section>`).join('')}</div>
+<div class="services">${services.map(serviceCard).join('')}</div>${templates(services, serviceDetails)}
 <div class="split"><section class="flow"><h2>合作流程</h2><p>需求沟通 → 方案与报价 → 项目启动 → 陪跑交付</p>
 <p>第一次联系时，可以先说说你在做什么、卡在哪一步，以及希望什么时候看到什么结果。</p></section>${contact()}</div>`,
 )
+for (const service of services) {
+  page(
+    service.id,
+    service.name,
+    service.summary,
+    `<div class="standalone"><a href="business.html" class="back">← 业务合作</a>${serviceDetails(service, true)}</div>`,
+    'business',
+  )
+}
 page(
   'blog',
   '非凡博客',
   '关于 AI 创业、软件设计和一人公司工作方法的文章。',
   `
 ${pageHead('BLOG · 非凡博客', '非凡博客', '关于 AI 创业的一些思考。')}
-<div class="filters" hidden role="group" aria-label="筛选文章">${['全部', ...new Set(posts.map((p) => p.category))].map((f, i) => `<button aria-pressed="${i === 0}" data-filter="${f}">${f}</button>`).join('')}</div>
-<div class="archive">${posts.map((p, i) => postRow(p, i === 0)).join('')}</div>`,
+<div class="filters" hidden role="group" aria-label="筛选文章">${['全部', ...categories].map((f, i) => `<button aria-pressed="${i === 0}" data-filter="${f}">${f}</button>`).join('')}</div>
+<div class="archive">${posts.map((p, i) => postRow(p, i === 0)).join('')}</div><p id="empty" role="status" hidden></p>`,
   'about',
 )
 posts.forEach((p, i) => {
@@ -267,6 +324,7 @@ posts.forEach((p, i) => {
      return `<${t}>${esc(text)}</${t}>`
    })
    .join('\n')}
+ ${p.wechatUrl ? external(p.wechatUrl, '公众号原文', 'related') : ''}
  ${product ? `<a class="related" href="${relative(p.related)}">了解产品 · ${product.name} →</a>` : ''}
  <div class="end"><a href="blog.html">全部文章</a>${next ? `<a href="${postLink(next)}">${next.title} →</a>` : ''}</div></article>`,
     'about',
